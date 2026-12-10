@@ -91,6 +91,14 @@ spec:
                   secretKeyRef:
                     name: longhorn-oidc-client-secret
                     key: client_secret
+              # Optional, so a missing kv/deeptutor-oidc in Vault leaves
+              # DeepTutor's login broken instead of keeping authentik down.
+              - name: DEEPTUTOR_OIDC_CLIENT_SECRET
+                valueFrom:
+                  secretKeyRef:
+                    name: deeptutor-oidc-client-secret
+                    key: client_secret
+                    optional: true
               # Point OpenSSL and requests (which uses certifi otherwise) at
               # patched-ca-bundle, mounted below until the image drops the
               # compromised eMudhra intermediates.
@@ -133,6 +141,9 @@ spec:
               - name: blueprint-longhorn
                 configMap:
                   name: authentik-blueprint-longhorn
+              - name: blueprint-deeptutor
+                configMap:
+                  name: authentik-blueprint-deeptutor
               # Directory mounts, not subPath, so changes reach the pods
               # without a restart. The secrets are optional: a blueprint
               # that needs a missing one fails until it shows up.
@@ -181,6 +192,9 @@ spec:
               - name: blueprint-longhorn
                 mountPath: /blueprints/custom/longhorn-oidc.yaml
                 subPath: longhorn-oidc.yaml
+              - name: blueprint-deeptutor
+                mountPath: /blueprints/custom/deeptutor-oidc.yaml
+                subPath: deeptutor-oidc.yaml
               - name: blueprint-scouting
                 mountPath: /blueprints/custom/scouting
               - name: scouting-secrets
@@ -224,6 +238,9 @@ spec:
               - name: blueprint-longhorn
                 configMap:
                   name: authentik-blueprint-longhorn
+              - name: blueprint-deeptutor
+                configMap:
+                  name: authentik-blueprint-deeptutor
               # Directory mounts, not subPath, so changes reach the pods
               # without a restart. The secrets are optional: a blueprint
               # that needs a missing one fails until it shows up.
@@ -272,6 +289,9 @@ spec:
               - name: blueprint-longhorn
                 mountPath: /blueprints/custom/longhorn-oidc.yaml
                 subPath: longhorn-oidc.yaml
+              - name: blueprint-deeptutor
+                mountPath: /blueprints/custom/deeptutor-oidc.yaml
+                subPath: deeptutor-oidc.yaml
               - name: blueprint-scouting
                 mountPath: /blueprints/custom/scouting
               - name: scouting-secrets

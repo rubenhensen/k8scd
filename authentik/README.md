@@ -15,6 +15,7 @@ Authentik is deployed as the central identity provider, providing OIDC and LDAP 
   - `blueprint-freshrss-oidc.yaml` — OIDC provider for FreshRSS
   - `blueprint-actualbudget-proxy.yaml` — Proxy provider for Actual Budget
   - `blueprint-longhorn-oidc.yaml` — OIDC provider for Longhorn (Envoy Gateway SecurityPolicy)
+  - `blueprint-deeptutor-oidc.yaml` — OIDC provider for DeepTutor (Envoy Gateway SecurityPolicy)
   - `blueprint-scouting.yaml` — immich's login with Scouts Online, see docs/immich-scouts-online.md
   - `blueprint-session-duration.yaml` — Session lifetime of the default authentication flow
 - **NetworkPolicies** (`networkpolicy.yaml`) — the pods reach each other, DNS and the internet,

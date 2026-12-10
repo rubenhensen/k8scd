@@ -1,0 +1,78 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: deeptutor
+spec:
+  parentRefs:
+  - name: homelab
+    namespace: envoy-gateway-system
+    sectionName: https-tutor
+  hostnames:
+  - tutor.rubenhensen.nl
+  rules:
+  - backendRefs:
+    - name: deeptutor
+      port: 3782
+    # No limit on the whole request, as with nginx. Envoy's default of 15s
+    # cuts off uploads, streamed answers and the chat WebSocket.
+    timeouts:
+      request: 0s
+---
+# DeepTutor runs with its own login off, so it has a single user and
+# whoever reaches it can spend the model provider's credit. Envoy sends
+# visitors through authentik first; the authentik application only lets
+# admins in. Same setup as longhorn/httproute.yaml.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: deeptutor-oidc
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: deeptutor
+  oidc:
+    provider:
+      issuer: https://authentik.rubenhensen.nl/application/o/deeptutor/
+    clientID: deeptutor
+    clientSecret:
+      name: deeptutor-oidc-client-secret
+    scopes:
+    - openid
+    - email
+    - profile
+    logoutPath: /logout
+---
+# Same client secret as authentik's, under the key Envoy Gateway expects.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: deeptutor-oidc-client-secret
+spec:
+  secretStoreRef:
+    name: vault-backend
+    kind: ClusterSecretStore
+  refreshInterval: 15m
+  target:
+    name: deeptutor-oidc-client-secret
+    creationPolicy: Owner
+  data:
+    - secretKey: client-secret
+      remoteRef:
+        key: kv/deeptutor-oidc
+        property: client_secret
+---
+# Lets the Gateway serve the certificate cert-manager keeps in this namespace.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: gateway-tls
+spec:
+  from:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    namespace: envoy-gateway-system
+  to:
+  - group: ""
+    kind: Secret
+    name: letsencrypt-prod

@@ -19,3 +19,11 @@ spec:
     automated:
       selfHeal: true
       prune: true
+    # A new app's namespace appears only once that app has synced, which
+    # can be after this one tries to put the ConfigMap there.
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

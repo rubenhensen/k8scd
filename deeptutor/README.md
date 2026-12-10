@@ -41,7 +41,16 @@ JSON
   DEEPTUTOR_SETUP_LLM_KEY="$ANTHROPIC" DEEPTUTOR_SETUP_EMBEDDING_KEY="$OPENROUTER" \
     python -m deeptutor_cli config apply /tmp/setup.json
   rm -f /tmp/setup.json'
+kubectl -n deeptutor rollout restart deploy/deeptutor
 ```
+
+The restart matters: the backend keeps the model settings in memory and
+doesn't notice a change made from another process, so without it the app
+goes on with the old key.
+
+`sk-ant-oat01-…` tokens (Claude subscriptions, `claude setup-token`) are not
+API keys: the API answers 401, and Anthropic's terms keep them to Claude Code
+and claude.ai. Use an API key from console.anthropic.com.
 
 Changing the embedding model or its dimension means rebuilding every
 knowledge base built with the old one.

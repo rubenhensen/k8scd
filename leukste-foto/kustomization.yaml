@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: leukste-foto
+
+resources:
+  - data-persistentvolumeclaim.yaml
+  - leukste-foto-deployment.yaml
+  - leukste-foto-service.yaml
+  - certificate.yaml
+  - httproute.yaml
+  - networkpolicy.yaml
+
+# The app is a single Python file on the standard library; the photos are
+# not in git (this repo is public) but on the volume, see README.md.
+configMapGenerator:
+  - name: leukste-foto-app
+    files:
+      - app/server.py
+      - app/qr.py
+      - app/stem.html
+      - app/beamer.html

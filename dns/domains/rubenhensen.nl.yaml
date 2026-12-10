@@ -74,6 +74,12 @@ records:
     expire: 300
     type: A
     content: "62.41.86.53"
+  # Vote site for one evening (leukste-foto/). Straight at home like s2, so
+  # it needs no change on node001.
+  - name: "stem"
+    expire: 300
+    type: A
+    content: "62.41.86.53"
   - name: "@"
     expire: 300
     type: MX

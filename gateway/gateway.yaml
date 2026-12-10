@@ -254,3 +254,17 @@ spec:
         selector:
           matchLabels:
             kubernetes.io/metadata.name: deeptutor
+  - name: https-stem
+    protocol: HTTPS
+    port: 443
+    hostname: stem.rubenhensen.nl
+    tls:
+      certificateRefs:
+      - name: letsencrypt-prod
+        namespace: leukste-foto
+    allowedRoutes:
+      namespaces:
+        from: Selector
+        selector:
+          matchLabels:
+            kubernetes.io/metadata.name: leukste-foto

@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leukste-foto
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: leukste-foto
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: leukste-foto
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: leukste-foto
+          image: python:3.15.2-alpine3.24
+          command: ["python3", "-B", "/app/server.py"]
+          args:
+            - --port=8000
+            - --fotos=/data/fotos
+            - --data=/data
+            - --publieke-url=https://stem.rubenhensen.nl
+          ports:
+            - containerPort: 8000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+          resources:
+            requests:
+              memory: "32Mi"
+              cpu: "10m"
+            limits:
+              memory: "256Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+            # Photos (fotos/), votes (stemmen.csv), result (uitslag.csv) and
+            # the access codes (codes.json, made on first start).
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: app
+          configMap:
+            name: leukste-foto-app
+        - name: data
+          persistentVolumeClaim:
+            claimName: leukste-foto-data

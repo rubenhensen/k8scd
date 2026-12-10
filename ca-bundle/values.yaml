@@ -5,6 +5,7 @@ namespaces:
   - authentik
   - bolletjestrui
   - cert-manager
+  - deeptutor
   - gatus
   - gitea
   - immich

@@ -240,3 +240,17 @@ spec:
         selector:
           matchLabels:
             kubernetes.io/metadata.name: longhorn-system
+  - name: https-tutor
+    protocol: HTTPS
+    port: 443
+    hostname: tutor.rubenhensen.nl
+    tls:
+      certificateRefs:
+      - name: letsencrypt-prod
+        namespace: deeptutor
+    allowedRoutes:
+      namespaces:
+        from: Selector
+        selector:
+          matchLabels:
+            kubernetes.io/metadata.name: deeptutor

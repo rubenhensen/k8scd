@@ -19,6 +19,7 @@ let
     "serpbear.rubenhensen.nl"
     "git.rubenhensen.nl"
     "vic.rubenhensen.nl"
+    "tutor.rubenhensen.nl"
     # The group's DNS points these at rubenhensen.nl, i.e. here
     "scoutingmbg.nl"
     "www.scoutingmbg.nl"
@@ -58,6 +59,13 @@ let
   gatusOverrides = {
     # Envoy sends visitors to authentik first, so a redirect means it's up
     "longhorn.rubenhensen.nl" = {
+      client.ignore-redirect = true;
+      conditions = [
+        "[STATUS] == 302"
+        "[CERTIFICATE_EXPIRATION] > 168h"
+      ];
+    };
+    "tutor.rubenhensen.nl" = {
       client.ignore-redirect = true;
       conditions = [
         "[STATUS] == 302"

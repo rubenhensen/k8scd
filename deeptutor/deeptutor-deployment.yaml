@@ -1,0 +1,90 @@
+# DeepTutor (https://github.com/HKUDS/DeepTutor): an AI tutor with
+# learning paths, practice with spaced review, and books built from your
+# own sources. One container: supervisord starts as root, drops the
+# FastAPI backend (:8001) and the Next.js frontend (:3782) to the
+# unprivileged deeptutor user, and the frontend proxies /api and /ws to
+# the backend inside the pod. Only 3782 leaves the pod.
+#
+# Its own login is off (single user); authentik guards it instead, see
+# httproute.yaml. The model provider and its API key are set in the web
+# UI (Settings → Providers) and live on the data volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deeptutor
+  labels:
+    app.kubernetes.io/name: deeptutor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: deeptutor
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: deeptutor
+    spec:
+      containers:
+        - name: deeptutor
+          image: ghcr.io/hkuds/deeptutor:1.7.6
+          env:
+            - name: TZ
+              value: Europe/Amsterdam
+            # The backend calls the model providers with httpx, which reads
+            # SSL_CERT_FILE, and requests, which uses certifi otherwise.
+            # Point both at patched-ca-bundle, without the roots above the
+            # compromised eMudhra intermediates.
+            - name: SSL_CERT_FILE
+              value: /etc/ssl/certs/ca-certificates.crt
+            - name: REQUESTS_CA_BUNDLE
+              value: /etc/ssl/certs/ca-certificates.crt
+            # Node trusts its built-in roots; use the bundle through OpenSSL
+            # until Node ships a fix.
+            - name: NODE_OPTIONS
+              value: --use-openssl-ca
+          ports:
+            - containerPort: 3782
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 50m
+              memory: 512Mi
+            # Parsing and indexing documents for a knowledge base peaks
+            # well above the ~250 MiB it idles at.
+            limits:
+              memory: 4Gi
+          # The image's own health check asks the backend for /health/ready.
+          # The first start creates the settings and databases on the volume.
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: 8001
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 8001
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 3782
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          volumeMounts:
+            - mountPath: /app/data
+              name: data
+            - mountPath: /etc/ssl/certs
+              name: patched-ca-bundle
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
+        - name: patched-ca-bundle
+          configMap:
+            name: patched-ca-bundle

@@ -51,6 +51,10 @@ records:
     expire: 300
     type: A
     content: "46.224.26.65"
+  - name: "tutor"
+    expire: 300
+    type: A
+    content: "46.224.26.65"
   # Gatus status pages. s2 points straight at home, not through the
   # Hetzner tunnel, so it stays reachable when Hetzner is down.
   - name: "s1"

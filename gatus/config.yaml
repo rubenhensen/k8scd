@@ -90,6 +90,16 @@ endpoints:
     url: https://vic.rubenhensen.nl
     interval: 60s
     conditions: *http-ok
+  - name: tutor
+    group: rubenhensen.nl
+    url: https://tutor.rubenhensen.nl
+    interval: 60s
+    # Envoy sends visitors to authentik first, so a redirect means it's up
+    client:
+      ignore-redirect: true
+    conditions:
+      - "[STATUS] == 302"
+      - "[CERTIFICATE_EXPIRATION] > 168h"
 
   # Stalwart on Hetzner
   - name: webmail

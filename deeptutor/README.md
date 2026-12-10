@@ -16,7 +16,7 @@ kubectl -n deeptutor exec deploy/deeptutor -- runuser -u deeptutor -- sh -c \
 
 ## Providers
 
-- Chat: Anthropic, `claude-opus-5-5`
+- Chat: Anthropic, `claude-sonnet-5-5` (Opus costs about twice as much per token)
 - Embedding (knowledge bases): OpenRouter, `openai/text-embedding-3-small`, 1536 dimensions
 - Search: DuckDuckGo, no key
 
@@ -33,7 +33,7 @@ kubectl -n deeptutor exec -i deploy/deeptutor -- runuser -u deeptutor -- sh -c '
   cd /app && export DEEPTUTOR_HOME=/app HOME=/home/deeptutor PYTHONPATH=/app
   cat > /tmp/setup.json <<JSON
 {
-  "llm": {"provider": "anthropic", "model": "claude-opus-5-5", "api_key_env": "DEEPTUTOR_SETUP_LLM_KEY"},
+  "llm": {"provider": "anthropic", "model": "claude-sonnet-5-5", "api_key_env": "DEEPTUTOR_SETUP_LLM_KEY"},
   "embedding": {"provider": "openrouter", "model": "openai/text-embedding-3-small", "dimension": 1536, "api_key_env": "DEEPTUTOR_SETUP_EMBEDDING_KEY"},
   "search": {"provider": "duckduckgo"}
 }

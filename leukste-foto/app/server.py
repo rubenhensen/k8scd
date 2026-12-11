@@ -15,12 +15,19 @@ Online (e.g. in Kubernetes behind a reverse proxy):
     in the room can vote or see the photos. The beamer itself opens with the
     admin link https://.../beheer/<code>, which the server prints at startup.
 
+Password (both modes): put it in <data>/wachtwoord.txt (or pass --wachtwoord).
+Phones then get a login page first; the QR code no longer carries a code, so a
+forwarded link is useless without the password. The beamer (the laptop itself,
+or the admin link online) needs no password. Case and spaces are ignored.
+
 Votes are appended to <data>/stemmen.csv, so a restart loses nothing; delete
 that file to start over. Photos are the *.jpg files in the photo folder (plus an
 optional fotos.json with labels); the folder is re-read when it changes.
 """
 import argparse
 import csv
+import hashlib
+import hmac
 import json
 import os
 import random
@@ -46,6 +53,7 @@ ap.add_argument("--fotos", default=os.path.join(HERE, "fotos"), help="map met de
 ap.add_argument("--data", default=HERE, help="map voor stemmen.csv, uitslag.csv en codes.json")
 ap.add_argument("--stemmen", help="pad naar stemmen.csv (standaard in --data)")
 ap.add_argument("--publieke-url", help="online modus: het publieke adres, bijv. https://stem.example.nl")
+ap.add_argument("--wachtwoord", help="wachtwoord voor de stempagina (of zet het in <data>/wachtwoord.txt)")
 ap.add_argument("--geen-browser", action="store_true", help="open de beamer-pagina niet automatisch")
 args = ap.parse_args()
 
@@ -65,6 +73,36 @@ if ONLINE:
         CODES = {k: "".join(secrets.choice(alphabet) for _ in range(8)) for k in ("toegang", "beheer")}
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(CODES, fh)
+
+# ---------------------------------------------------------------- password
+PW_FILE = os.path.join(args.data, "wachtwoord.txt")
+_pw = {"mtime": None, "value": ""}
+_fails = {}       # client -> timestamps of failed logins
+MAX_FAILS, FAIL_WINDOW = 10, 600
+
+
+def norm_pw(s):
+    return re.sub(r"\s+", "", s).lower()
+
+
+def password():
+    """The current password ('' = none). The file is re-read when it changes."""
+    if args.wachtwoord:
+        return norm_pw(args.wachtwoord)
+    try:
+        mtime = os.stat(PW_FILE).st_mtime_ns
+    except OSError:
+        return ""
+    if mtime != _pw["mtime"]:
+        with open(PW_FILE, encoding="utf-8") as fh:
+            _pw.update(mtime=mtime, value=norm_pw(fh.read()))
+    return _pw["value"]
+
+
+def pw_token(pw):
+    # The cookie holds a token derived from the password, never the password itself.
+    return hmac.new(pw.encode("utf-8"), b"pivo-stem", hashlib.sha256).hexdigest()[:32]
+
 
 # ---------------------------------------------------------------- photo pool
 lock = threading.Lock()
@@ -243,9 +281,21 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
     def is_voter(self):
+        if self.is_admin():
+            return True
+        pw = password()
+        if pw:
+            return secrets.compare_digest(self.cookie("pivo_w"), pw_token(pw))
         if not ONLINE:
             return True
-        return secrets.compare_digest(self.cookie("pivo_t"), CODES["toegang"]) or self.is_admin()
+        return secrets.compare_digest(self.cookie("pivo_t"), CODES["toegang"])
+
+    def client(self):
+        if ONLINE:  # behind the proxy: the first X-Forwarded-For entry is the visitor
+            fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            if fwd:
+                return fwd
+        return self.client_address[0]
 
     def send(self, code, body, ctype="application/json; charset=utf-8", cache="no-store", headers=()):
         if isinstance(body, (dict, list)):
@@ -268,6 +318,10 @@ class Handler(BaseHTTPRequestHandler):
         cookie = f"{name}={code}; Path=/; Max-Age=172800; HttpOnly; SameSite=Lax{secure}"
         self.send(303, "", "text/plain", headers=(("Set-Cookie", cookie), ("Location", target)))
 
+    def page(self, name, code=200):
+        with open(os.path.join(HERE, name), encoding="utf-8") as fh:
+            return self.send(code, fh.read(), "text/html; charset=utf-8")
+
     def do_GET(self):
         u = urlparse(self.path)
         path, q = u.path, parse_qs(u.query)
@@ -288,17 +342,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
         if path in PAGES:
             if not self.is_voter():
+                if password():
+                    return self.page("login.html")
                 return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
-            with open(os.path.join(HERE, PAGES[path]), encoding="utf-8") as fh:
-                return self.send(200, fh.read(), "text/html; charset=utf-8")
+            return self.page(PAGES[path])
         if path in ("/qr.svg", "/api/info") and ONLINE and not admin:
             return self.send(403, {"fout": "geen toegang"})
         if path == "/qr.svg":
-            return self.send(200, qr.svg(PHONE_URL), "image/svg+xml")
+            return self.send(200, qr.svg(phone_url()), "image/svg+xml")
         if path == "/api/info":
             with lock:
                 load_pool()
-                return self.send(200, {"url": PHONE_URL, "fotos": len(POOL), "beheer": admin})
+                return self.send(200, {"url": phone_url(), "fotos": len(POOL), "beheer": admin,
+                                       "wachtwoord": bool(password())})
         if path == "/api/stand":
             if ONLINE and not admin:
                 return self.send(403, {"fout": "geen toegang"})
@@ -331,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/login":
+            return self.do_login()
         if path in ("/api/sluit", "/api/open"):
             if not self.is_admin():
                 return self.send(403, {"fout": "alleen vanaf de beamer"})
@@ -372,6 +430,36 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "next": next_pair(voter)})
 
 
+def _do_login(self):
+    pw = password()
+    if not pw:
+        return self.send(303, "", "text/plain", headers=(("Location", "/"),))
+    who, now = self.client(), time.time()
+    with lock:
+        recent = [t for t in _fails.get(who, []) if now - t < FAIL_WINDOW]
+        _fails[who] = recent
+    if len(recent) >= MAX_FAILS:
+        return self.send(303, "", "text/plain", headers=(("Location", "/?fout=wacht"),))
+    try:
+        n = int(self.headers.get("Content-Length", "0"))
+        if n > 1000:
+            raise ValueError
+        given = (parse_qs(self.rfile.read(n).decode("utf-8", "replace")).get("wachtwoord") or [""])[0]
+    except ValueError:
+        given = ""
+    if secrets.compare_digest(norm_pw(given).encode("utf-8"), pw.encode("utf-8")):
+        with lock:
+            _fails.pop(who, None)
+        return self.login("pivo_w", pw_token(pw), "/")
+    with lock:
+        _fails.setdefault(who, []).append(now)
+    time.sleep(0.7)  # slows down guessing
+    return self.send(303, "", "text/plain", headers=(("Location", "/?fout=1"),))
+
+
+Handler.do_login = _do_login
+
+
 def port_taken(port):
     # Another program may already listen on 127.0.0.1 only; then binding 0.0.0.0 still works,
     # but the beamer (localhost) would end up at that other program. So check explicitly.
@@ -397,18 +485,29 @@ print()
 print("  Stemsite 'Leukste foto' draait!")
 print(f"  {len(POOL)} foto's, {len(votes)} stemmen al binnen.")
 print()
+LAN_URL = "" if ONLINE else f"http://{lan_ip()}:{port}/"
+
+
+def phone_url():
+    """What the QR code points at: with a password just the site, otherwise the access link."""
+    if not ONLINE:
+        return LAN_URL
+    return f"{PUBLIC}/" if password() else f"{PUBLIC}/k/{CODES['toegang']}"
+
+
+pw_note = "aan" if password() else "uit (zet het in " + PW_FILE + ")"
 if ONLINE:
-    PHONE_URL = f"{PUBLIC}/k/{CODES['toegang']}"
     BEAMER_URL = f"{PUBLIC}/beheer/{CODES['beheer']}"
-    print(f"  Beamer:     {BEAMER_URL}")
-    print(f"  Telefoons:  {PHONE_URL}  (staat in de QR-code op de beamer)")
+    print(f"  Beamer:      {BEAMER_URL}")
+    print(f"  Telefoons:   {phone_url()}  (staat in de QR-code op de beamer)")
+    print(f"  Wachtwoord:  {pw_note}")
     print(f"  Luistert op poort {port}.\n")
 else:
-    ip = lan_ip()
-    PHONE_URL = f"http://{ip}:{port}/"
+    ip = LAN_URL.split("//")[1].split(":")[0]
     BEAMER_URL = f"http://127.0.0.1:{port}/beamer"
     print(f"  Beamer (op deze laptop):  {BEAMER_URL}")
-    print(f"  Telefoons:                {PHONE_URL}")
+    print(f"  Telefoons:                {LAN_URL}")
+    print(f"  Wachtwoord:               {pw_note}")
     if ip == "127.0.0.1":
         print("\n  LET OP: geen netwerk gevonden. Verbind de laptop met de wifi en herstart.")
     print("\n  Telefoons moeten op dezelfde wifi zitten als deze laptop.")

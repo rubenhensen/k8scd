@@ -10,13 +10,24 @@ The photos are **not in git** (this repo is public). They live on the
 
 ## Access
 
-On first start the app makes two random codes in `/data/codes.json`:
+With a password in `/data/wachtwoord.txt`, phones get a login page first and
+the QR code points at the plain site, so a forwarded link is useless without
+the password. Case and spaces are ignored; ten wrong tries lock a visitor out
+for ten minutes. The app re-reads the file when it changes, and a new password
+logs everyone out. Set it through stdin, so it stays out of the process list:
+
+```sh
+printf %s 'the password' | kubectl -n leukste-foto exec -i deploy/leukste-foto -- sh -c 'cat > /data/wachtwoord.txt'
+```
+
+On first start the app also makes two random codes in `/data/codes.json`:
 
 - `https://stem.rubenhensen.nl/beheer/<beheer>`: the beamer page (QR code,
   live vote count, closing the vote and the reveal). Only this link sees the
   ranking.
-- `https://stem.rubenhensen.nl/k/<toegang>`: the link in the QR code. Without
-  it the site shows nothing but "scan the QR code".
+- `https://stem.rubenhensen.nl/k/<toegang>`: the link in the QR code when
+  there is no password. Without it the site shows nothing but "scan the QR
+  code". With a password this link no longer gives access.
 
 Both links are in the pod log:
 

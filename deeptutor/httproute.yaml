@@ -41,6 +41,23 @@ spec:
     - openid
     - email
     - profile
+    # authentik gives a refresh token only with offline_access, and Envoy
+    # renews the hour-long access token with it. Without one the session
+    # ended after an hour, open tab or not.
+    - offline_access
+    refreshToken: true
+    # Only a page load goes to authentik. Without a session, every fetch,
+    # asset or WebSocket from an open tab started a login of its own, and
+    # each left two cookies on /oauth2/callback for ten minutes. DeepTutor
+    # polls four times a minute, so a tab piled up ~90 of them; Chrome sends
+    # each cookie as a separate HTTP/2 header, and the callback went over
+    # Envoy's limit of 100 (http2.too_many_headers, found 2026-12-11).
+    # Those requests get a 401 now.
+    denyRedirect:
+      headers:
+      - name: Sec-Fetch-Mode
+        type: RegularExpression
+        value: cors|no-cors|same-origin|websocket
     logoutPath: /logout
 ---
 # Same client secret as authentik's, under the key Envoy Gateway expects.

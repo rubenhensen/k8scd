@@ -39,6 +39,15 @@ spec:
     - openid
     - email
     - profile
+    # Renews the session and keeps background requests from starting
+    # logins, see deeptutor/httproute.yaml.
+    - offline_access
+    refreshToken: true
+    denyRedirect:
+      headers:
+      - name: Sec-Fetch-Mode
+        type: RegularExpression
+        value: cors|no-cors|same-origin|websocket
     logoutPath: /logout
 ---
 # Same client secret as authentik's, under the key Envoy Gateway expects.

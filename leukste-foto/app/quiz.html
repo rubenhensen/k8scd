@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wie is dat? · Pivo weekend 2026</title>
+<style>
+  :root { --accent: #ffb020; --ink: #f4f1ea; --muted: #a9a49a; --night: #0b0b0c; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--night); color: var(--ink); overflow: hidden;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: default; }
+  img { user-select: none; -webkit-user-drag: none; }
+
+  /* The rays: a big rotating disc behind the figure */
+  #sky { position: fixed; inset: 0; overflow: hidden; background: #ff8a1c; transition: opacity .6s; }
+  #rays { position: absolute; left: 66%; top: 50%; width: 260vmax; height: 260vmax; translate: -50% -50%;
+    background: repeating-conic-gradient(#ffb43a 0 6deg, #ff8a1c 6deg 12deg);
+    animation: spin 90s linear infinite; }
+  #glow { position: absolute; inset: 0;
+    background: radial-gradient(circle at 66% 50%, rgba(255,246,214,.95) 0, rgba(255,226,150,.55) 22vmin, rgba(255,160,40,0) 62vmin); }
+  @keyframes spin { to { rotate: 360deg; } }
+
+  /* The person: a black silhouette over the colour cut-out, so the hints (objects) show in colour.
+     The reveal removes the black layer. */
+  #fig { position: fixed; left: 66%; top: 50%; translate: -50% -50%; pointer-events: none;
+    filter: drop-shadow(0 0 .9vmin rgba(255,255,255,.9)); transition: filter 0s .18s; }
+  #pic { position: relative; transition: scale .5s cubic-bezier(.3,1.6,.5,1) .18s; }
+  #cut { display: block; max-width: 52vw; max-height: 86vh; object-fit: contain; opacity: 0; transition: opacity 0s .18s; }
+  #sil { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0s .18s; }
+  #fig.show { filter: none; }
+  #fig.show #pic { scale: 1.04; }
+  #fig.show #cut { opacity: 1; }
+  #fig.show #sil { opacity: 0; }
+  #fig.swap, #fig.swap * { transition: none !important; }
+  #fig.in #pic { animation: pop .55s cubic-bezier(.3,1.5,.5,1); }
+  @keyframes pop { from { scale: .6; opacity: 0; } }
+
+  #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash .6s ease-out; }
+  @keyframes flash { 0% { opacity: 0; } 30% { opacity: .9; } 100% { opacity: 0; } }
+
+  .ask { position: fixed; left: 6vw; top: 50%; translate: 0 -50%; max-width: 32vw; transition: opacity .3s; }
+  .ask .num { font-size: 28px; font-weight: 800; color: #3a1d00; letter-spacing: .12em; text-transform: uppercase; }
+  .ask .q { font-size: clamp(64px, 8.5vw, 150px); font-weight: 900; line-height: .92; letter-spacing: -.02em;
+    color: #fff; -webkit-text-stroke: .05em #1b1206; paint-order: stroke fill; margin-top: 10px;
+    text-shadow: 0 .06em 0 #1b1206; }
+  .ask .hint { font-size: 26px; font-weight: 700; color: #3a1d00; margin-top: 22px; line-height: 1.35; }
+
+  /* Step 3: the photo the person was cut from */
+  #photo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--night);
+    opacity: 0; transition: opacity .6s; }
+  #photo.show { opacity: 1; }
+  .from { position: fixed; left: 32px; top: 28px; padding: 12px 20px; background: rgba(10,10,12,.78); border-radius: 14px;
+    font-size: 24px; font-weight: 700; color: var(--accent); letter-spacing: .08em; text-transform: uppercase;
+    opacity: 0; transition: opacity .6s; }
+  .from.show { opacity: 1; }
+
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; justify-content: center; padding: 0 8vw; }
+  .screen.show { display: flex; }
+  .screen .kicker { font-size: 28px; font-weight: 800; color: #3a1d00; letter-spacing: .14em; text-transform: uppercase; }
+  .screen .big { font-size: clamp(80px, 13vw, 210px); font-weight: 900; line-height: .92; letter-spacing: -.02em; margin: 14px 0 34px;
+    color: #fff; -webkit-text-stroke: .045em #1b1206; paint-order: stroke fill; text-shadow: 0 .05em 0 #1b1206; }
+  .screen .rules { font-size: 32px; font-weight: 600; line-height: 1.45; max-width: 1000px; color: #2a1500; }
+  .screen .rules b { color: #000; }
+
+  .keys { position: fixed; right: 28px; bottom: 22px; font-size: 16px; color: #3a1d00; transition: opacity .8s; }
+  .keys kbd { font: inherit; padding: 2px 8px; border: 1px solid #7a4a10; border-radius: 6px; margin: 0 2px; }
+  .hidden { opacity: 0 !important; pointer-events: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #rays { animation: none; }
+    #fig.in #pic { animation: none; }
+    #flash.go { animation: none; }
+    #fig, #pic, #sil { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="sky"><div id="rays"></div><div id="glow"></div></div>
+<div id="fig" class="hidden"><div id="pic"><img id="cut" alt=""><img id="sil" alt=""></div></div>
+<div class="ask hidden" id="ask">
+  <div class="num" id="num"></div>
+  <div class="q">Wie is dat?</div>
+  <div class="hint" id="hint">Roep het zo snel mogelijk!</div>
+</div>
+<img id="photo" alt="">
+<div class="from" id="from">Uit deze foto</div>
+<div id="flash"></div>
+
+<section class="screen show" id="title">
+  <div class="kicker">Pivo weekend 2026</div>
+  <div class="big">Wie is dat?</div>
+  <p class="rules">We hebben mensen uit de foto's van het weekend geknipt. Je ziet alleen hun silhouet,<br>
+  soms met een hint in kleur.<br>
+  Wie het eerst de goede naam roept: <b>1 punt</b>.</p>
+</section>
+<section class="screen" id="end">
+  <div class="kicker">Dat was 'm</div>
+  <div class="big">Tel de punten!</div>
+  <p class="rules">En nu: zelf knippen voor de collage.</p>
+</section>
+
+<div class="keys" id="keys"><kbd>→</kbd>/<kbd>spatie</kbd> verder &nbsp; <kbd>←</kbd> terug &nbsp; <kbd>F</kbd> volledig scherm</div>
+
+<script>
+const N = 16;
+const Q = Array.from({ length: N }, (_, i) => String(i + 1).padStart(2, "0"));
+// Every question has three steps: 0 silhouette, 1 in colour, 2 the photo it came from.
+// Positions: 0 = title, then 3 per question, then the end screen.
+const LAST = 1 + 3 * N;
+let pos = 0;
+const $ = id => document.getElementById(id);
+
+// Preload everything, so the reveal is instant.
+const cache = [];
+Q.forEach(n => [".png", "-s.png", ".jpg"].forEach(ext => { const im = new Image(); im.src = `fotos/${n}${ext}`; cache.push(im); }));
+
+function render(dir) {
+  const onTitle = pos === 0, onEnd = pos === LAST;
+  $("title").classList.toggle("show", onTitle);
+  $("end").classList.toggle("show", onEnd);
+  const inQ = !onTitle && !onEnd;
+  const q = inQ ? Math.floor((pos - 1) / 3) : -1, step = inQ ? (pos - 1) % 3 : -1;
+  $("sky").classList.toggle("hidden", step === 2);
+  $("fig").classList.toggle("hidden", !inQ || step === 2);
+  $("ask").classList.toggle("hidden", !inQ || step !== 0);
+  $("photo").classList.toggle("show", step === 2);
+  $("from").classList.toggle("show", step === 2);
+  if (!inQ) return;
+  const n = Q[q];
+  $("num").textContent = `Vraag ${q + 1} van ${N}`;
+  const fig = $("fig");
+  if (!$("cut").src.endsWith(`fotos/${n}.png`)) {
+    // A new question: back to the silhouette at once, without the delayed transitions,
+    // so the colour version of the next person never shows.
+    fig.classList.add("swap");
+    fig.classList.remove("show");
+    $("cut").src = `fotos/${n}.png`;
+    $("sil").src = `fotos/${n}-s.png`;
+    void fig.offsetWidth;
+    fig.classList.remove("swap");
+  }
+  // The photo changes only when it is shown: the previous one is still fading out.
+  if (step === 2 && !$("photo").src.endsWith(`fotos/${n}.jpg`)) $("photo").src = `fotos/${n}.jpg`;
+  if (step === 0) {
+    fig.classList.remove("show");
+    if (dir > 0) { fig.classList.remove("in"); void fig.offsetWidth; fig.classList.add("in"); }
+  } else if (step === 1) {
+    fig.classList.remove("in");
+    fig.classList.add("show");
+    if (dir > 0) { const f = $("flash"); f.classList.remove("go"); void f.offsetWidth; f.classList.add("go"); }
+  }
+}
+
+function go(d) {
+  const next = Math.max(0, Math.min(LAST, pos + d));
+  if (next === pos) return;
+  pos = next;
+  if (pos > 0) $("keys").style.opacity = 0;
+  render(d);
+}
+
+document.addEventListener("keydown", e => {
+  if (["ArrowRight", " ", "PageDown", "Enter", "ArrowDown"].includes(e.key)) { e.preventDefault(); go(1); }
+  else if (["ArrowLeft", "PageUp", "Backspace", "ArrowUp"].includes(e.key)) { e.preventDefault(); go(-1); }
+  else if (e.key === "Home") { pos = 0; render(0); $("keys").style.opacity = 1; }
+  else if (e.key.toLowerCase() === "f") { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+});
+document.addEventListener("click", () => go(1));
+render(0);
+</script>
+</body>
+</html>

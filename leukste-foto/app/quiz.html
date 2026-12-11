@@ -32,6 +32,7 @@
   #fig.show #pic { scale: 1.04; }
   #fig.show #cut { opacity: 1; }
   #fig.show #sil { opacity: 0; }
+  #fig.swap, #fig.swap * { transition: none !important; }
   #fig.in #pic { animation: pop .55s cubic-bezier(.3,1.5,.5,1); }
   @keyframes pop { from { scale: .6; opacity: 0; } }
 
@@ -131,10 +132,17 @@ function render(dir) {
   $("num").textContent = `Vraag ${q + 1} van ${N}`;
   const fig = $("fig");
   if (!$("cut").src.endsWith(`fotos/${n}.png`)) {
+    // A new question: back to the silhouette at once, without the delayed transitions,
+    // so the colour version of the next person never shows.
+    fig.classList.add("swap");
+    fig.classList.remove("show");
     $("cut").src = `fotos/${n}.png`;
     $("sil").src = `fotos/${n}-s.png`;
-    $("photo").src = `fotos/${n}.jpg`;
+    void fig.offsetWidth;
+    fig.classList.remove("swap");
   }
+  // The photo changes only when it is shown: the previous one is still fading out.
+  if (step === 2 && !$("photo").src.endsWith(`fotos/${n}.jpg`)) $("photo").src = `fotos/${n}.jpg`;
   if (step === 0) {
     fig.classList.remove("show");
     if (dir > 0) { fig.classList.remove("in"); void fig.offsetWidth; fig.classList.add("in"); }

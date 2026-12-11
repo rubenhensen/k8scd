@@ -20,7 +20,6 @@
   .rules { font-size: clamp(20px, 2vw, 34px); line-height: 1.45; }
   .url { margin-top: 26px; font-size: clamp(18px, 1.7vw, 28px); color: var(--muted); font-variant-numeric: tabular-nums; }
   .url b { color: var(--ink); }
-  #pwhint { margin-top: 8px; }
   .qr { width: min(38vw, 72vh); aspect-ratio: 1; background: #fff; border-radius: 18px; padding: 10px; flex: none; }
   .qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
   .counter { margin-top: 5vh; display: flex; gap: 48px; font-size: clamp(18px, 1.6vw, 26px); color: var(--muted); }
@@ -60,8 +59,7 @@
     <div class="kicker">Pivo weekend 2026</div>
     <div class="big">Wat is de leukste foto van het weekend?</div>
     <p class="rules">Scan de QR-code en kies steeds de leukste van twee foto's. Zo vaak als je wilt!</p>
-    <p class="url">Of ga naar <b id="url"></b></p>
-    <p class="url" id="pwhint" hidden>Het wachtwoord krijg je van de leiding.</p>
+    <p class="url" id="pwhint" hidden>Geen QR-scanner? Ga naar <b id="url"></b> en vul het wachtwoord in.</p>
     <div class="counter"><div><b id="nv">0</b>stemmen</div><div><b id="np">0</b>stemmers</div></div>
   </div>
   <div class="qr"><img src="qr.svg" alt="QR-code naar de stemsite"></div>
@@ -99,7 +97,10 @@ async function poll() {
   } catch (e) {}
   if (step === 0) timer = setTimeout(poll, 2000);
 }
-api("api/info").then(i => { $("url").textContent = i.url.replace(/\/$/, ""); $("pwhint").hidden = !i.wachtwoord; }).catch(() => {});
+api("api/info").then(i => {
+  $("url").textContent = i.site.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  $("pwhint").hidden = !i.wachtwoord;
+}).catch(() => {});
 
 function screen(id) { document.querySelectorAll(".screen").forEach(s => s.classList.toggle("show", s.id === id)); }
 function duels(r) { return `${r.gewonnen} van de ${r.duels} duels gewonnen · ${r.label || "moment onbekend"} · printfoto nr. ${+r.id}`; }

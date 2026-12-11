@@ -10,11 +10,17 @@ The photos are **not in git** (this repo is public). They live on the
 
 ## Access
 
-With a password in `/data/wachtwoord.txt`, phones get a login page first and
-the QR code points at the plain site, so a forwarded link is useless without
-the password. Case and spaces are ignored; ten wrong tries lock a visitor out
-for ten minutes. The app re-reads the file when it changes, and a new password
-logs everyone out. Set it through stdin, so it stays out of the process list:
+There are two ways in:
+
+- **Scan the QR code on the beamer.** It holds the access link
+  `https://stem.rubenhensen.nl/k/<toegang>`, so no password is needed.
+- **Type stem.rubenhensen.nl.** That shows a login page that asks for the
+  password in `/data/wachtwoord.txt`. Case and spaces are ignored; ten wrong
+  tries lock a visitor out for ten minutes. The app re-reads the file when it
+  changes, and a new password logs out everyone who used it. Without that file
+  the plain address shows nothing but "scan the QR code".
+
+Set the password through stdin, so it stays out of the process list:
 
 ```sh
 printf %s 'the password' | kubectl -n leukste-foto exec -i deploy/leukste-foto -- sh -c 'cat > /data/wachtwoord.txt'
@@ -23,16 +29,12 @@ printf %s 'the password' | kubectl -n leukste-foto exec -i deploy/leukste-foto -
 `/admin` has its own password in `/data/admin-wachtwoord.txt` (set it the
 same way). It shows the vote count and resets the vote; the old votes are
 kept on the volume as `stemmen-<date>-<time>.csv`. Logging in there also
-unlocks the beamer, from any device.
+unlocks the beamer, from any device. Only the beamer sees the ranking and
+the access link.
 
-On first start the app also makes two random codes in `/data/codes.json`:
-
-- `https://stem.rubenhensen.nl/beheer/<beheer>`: the beamer page (QR code,
-  live vote count, closing the vote and the reveal). Only this link sees the
-  ranking.
-- `https://stem.rubenhensen.nl/k/<toegang>`: the link in the QR code when
-  there is no password. Without it the site shows nothing but "scan the QR
-  code". With a password this link no longer gives access.
+The access code and a second code for the beamer are random, made on first
+start in `/data/codes.json`. `https://stem.rubenhensen.nl/beheer/<beheer>`
+opens the beamer without the admin password.
 
 Both links are in the pod log:
 
@@ -53,7 +55,8 @@ kubectl -n leukste-foto cp ./fotos "$pod":/data/fotos
 ## Start over or clean up
 
 - New vote: the reset button on `/admin`.
-- New codes: delete `/data/codes.json` and restart the pod.
+- New codes (for example when the QR link leaked): delete `/data/codes.json`
+  and restart the pod.
 - After the evening: remove `apps/templates/leukste-foto-folder.yaml`, this
   folder, the `https-stem` listener in `gateway/gateway.yaml` and the `stem`
   record in `dns/domains/rubenhensen.nl.yaml`. Argo CD then deletes the

@@ -20,6 +20,11 @@ Phones then get a login page first; the QR code no longer carries a code, so a
 forwarded link is useless without the password. The beamer (the laptop itself,
 or the admin link online) needs no password. Case and spaces are ignored.
 
+Admin page /admin (both modes): put a second password in
+<data>/admin-wachtwoord.txt (or pass --admin-wachtwoord). It shows the status and
+resets the vote; the old votes are kept as stemmen-<date>-<time>.csv. Logging in
+there also unlocks the beamer, from any device.
+
 Votes are appended to <data>/stemmen.csv, so a restart loses nothing; delete
 that file to start over. Photos are the *.jpg files in the photo folder (plus an
 optional fotos.json with labels); the folder is re-read when it changes.
@@ -54,6 +59,7 @@ ap.add_argument("--data", default=HERE, help="map voor stemmen.csv, uitslag.csv 
 ap.add_argument("--stemmen", help="pad naar stemmen.csv (standaard in --data)")
 ap.add_argument("--publieke-url", help="online modus: het publieke adres, bijv. https://stem.example.nl")
 ap.add_argument("--wachtwoord", help="wachtwoord voor de stempagina (of zet het in <data>/wachtwoord.txt)")
+ap.add_argument("--admin-wachtwoord", help="wachtwoord voor /admin (of zet het in <data>/admin-wachtwoord.txt)")
 ap.add_argument("--geen-browser", action="store_true", help="open de beamer-pagina niet automatisch")
 args = ap.parse_args()
 
@@ -76,7 +82,8 @@ if ONLINE:
 
 # ---------------------------------------------------------------- password
 PW_FILE = os.path.join(args.data, "wachtwoord.txt")
-_pw = {"mtime": None, "value": ""}
+ADMIN_PW_FILE = os.path.join(args.data, "admin-wachtwoord.txt")
+_pw_cache = {}    # path -> (mtime, value)
 _fails = {}       # client -> timestamps of failed logins
 MAX_FAILS, FAIL_WINDOW = 10, 600
 
@@ -85,23 +92,32 @@ def norm_pw(s):
     return re.sub(r"\s+", "", s).lower()
 
 
-def password():
-    """The current password ('' = none). The file is re-read when it changes."""
-    if args.wachtwoord:
-        return norm_pw(args.wachtwoord)
+def _read_pw(arg, path):
+    """A password from the command line or a file ('' = none). Files are re-read when they change."""
+    if arg:
+        return norm_pw(arg)
     try:
-        mtime = os.stat(PW_FILE).st_mtime_ns
+        mtime = os.stat(path).st_mtime_ns
     except OSError:
         return ""
-    if mtime != _pw["mtime"]:
-        with open(PW_FILE, encoding="utf-8") as fh:
-            _pw.update(mtime=mtime, value=norm_pw(fh.read()))
-    return _pw["value"]
+    cached = _pw_cache.get(path)
+    if not cached or cached[0] != mtime:
+        with open(path, encoding="utf-8") as fh:
+            cached = _pw_cache[path] = (mtime, norm_pw(fh.read()))
+    return cached[1]
 
 
-def pw_token(pw):
+def password():
+    return _read_pw(args.wachtwoord, PW_FILE)
+
+
+def admin_password():
+    return _read_pw(args.admin_wachtwoord, ADMIN_PW_FILE)
+
+
+def pw_token(pw, purpose=b"pivo-stem"):
     # The cookie holds a token derived from the password, never the password itself.
-    return hmac.new(pw.encode("utf-8"), b"pivo-stem", hashlib.sha256).hexdigest()[:32]
+    return hmac.new(pw.encode("utf-8"), purpose, hashlib.sha256).hexdigest()[:32]
 
 
 # ---------------------------------------------------------------- photo pool
@@ -230,6 +246,23 @@ def next_pair(voter):
     return {"a": pair[0], "b": pair[1]}
 
 
+def reset_votes():
+    """Start a new vote. Call with the lock held. Returns the archive file name ('' if none)."""
+    archief = ""
+    if os.path.exists(STEMMEN):
+        if votes:
+            archief = os.path.join(os.path.dirname(STEMMEN) or ".", time.strftime("stemmen-%Y%m%d-%H%M%S.csv"))
+            os.replace(STEMMEN, archief)
+        else:
+            os.remove(STEMMEN)
+    votes.clear()
+    issued.clear()
+    seen.clear()
+    state["open"] = True
+    _rank_cache["n"] = -1
+    return os.path.basename(archief)
+
+
 def write_uitslag():
     with open(os.path.join(args.data, "uitslag.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh, delimiter=";")
@@ -276,6 +309,9 @@ class Handler(BaseHTTPRequestHandler):
         return c[name].value if name in c else ""
 
     def is_admin(self):
+        apw = admin_password()
+        if apw and secrets.compare_digest(self.cookie("pivo_a"), pw_token(apw, b"pivo-admin")):
+            return True
         if ONLINE:
             return secrets.compare_digest(self.cookie("pivo_b"), CODES["beheer"])
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
@@ -337,6 +373,8 @@ class Handler(BaseHTTPRequestHandler):
                 if secrets.compare_digest(code, CODES[key]):
                     return self.login(name, code, target)
                 return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
+        if path == "/admin":  # the page itself holds no data; it logs in and calls /api/admin/*
+            return self.page("admin.html")
         admin = self.is_admin()
         if path == "/beamer" and ONLINE and not admin:
             return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
@@ -364,6 +402,14 @@ class Handler(BaseHTTPRequestHandler):
                 if admin:  # only the beamer gets to see the ranking
                     out["ranking"] = ranking()
             return self.send(200, out)
+        if path == "/api/admin/status":
+            if not admin:
+                return self.send(403, {"fout": "geen toegang", "ingesteld": bool(admin_password())})
+            with lock:
+                load_pool()
+                return self.send(200, {"stemmen": len(votes), "stemmers": len({v[0] for v in votes}),
+                                       "open": state["open"], "fotos": len(POOL),
+                                       "wachtwoord": bool(password())})
         if not self.is_voter():
             return self.send(403, {"fout": "geen toegang"})
         m = re.fullmatch(r"/fotos/([\w-]+)\.jpg", path)
@@ -388,10 +434,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         if path == "/login":
-            return self.do_login()
+            return self.do_login(password(), "pivo_w", b"pivo-stem", "/", "/")
+        if path == "/admin/login":
+            return self.do_login(admin_password(), "pivo_a", b"pivo-admin", "/admin", "/admin")
+        if path in ("/api/sluit", "/api/open", "/api/admin/reset"):
+            # The custom header forces a CORS preflight, which this server never grants,
+            # so another website cannot make a visitor's browser send these.
+            if not self.is_admin() or self.headers.get("X-Stemsite") != "1":
+                return self.send(403, {"fout": "alleen voor beheer"})
+        if path == "/api/admin/reset":
+            with lock:
+                archief = reset_votes()
+            return self.send(200, {"ok": True, "archief": archief})
         if path in ("/api/sluit", "/api/open"):
-            if not self.is_admin():
-                return self.send(403, {"fout": "alleen vanaf de beamer"})
             with lock:
                 load_pool()
                 state["open"] = path == "/api/open"
@@ -430,16 +485,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True, "next": next_pair(voter)})
 
 
-def _do_login(self):
-    pw = password()
+def _do_login(self, pw, cookie, purpose, ok_target, fail_target):
     if not pw:
-        return self.send(303, "", "text/plain", headers=(("Location", "/"),))
-    who, now = self.client(), time.time()
+        return self.send(303, "", "text/plain", headers=(("Location", ok_target),))
+    who, now = cookie + ":" + self.client(), time.time()
     with lock:
         recent = [t for t in _fails.get(who, []) if now - t < FAIL_WINDOW]
         _fails[who] = recent
     if len(recent) >= MAX_FAILS:
-        return self.send(303, "", "text/plain", headers=(("Location", "/?fout=wacht"),))
+        return self.send(303, "", "text/plain", headers=(("Location", fail_target + "?fout=wacht"),))
     try:
         n = int(self.headers.get("Content-Length", "0"))
         if n > 1000:
@@ -450,11 +504,11 @@ def _do_login(self):
     if secrets.compare_digest(norm_pw(given).encode("utf-8"), pw.encode("utf-8")):
         with lock:
             _fails.pop(who, None)
-        return self.login("pivo_w", pw_token(pw), "/")
+        return self.login(cookie, pw_token(pw, purpose), ok_target)
     with lock:
         _fails.setdefault(who, []).append(now)
     time.sleep(0.7)  # slows down guessing
-    return self.send(303, "", "text/plain", headers=(("Location", "/?fout=1"),))
+    return self.send(303, "", "text/plain", headers=(("Location", fail_target + "?fout=1"),))
 
 
 Handler.do_login = _do_login
@@ -496,11 +550,13 @@ def phone_url():
 
 
 pw_note = "aan" if password() else "uit (zet het in " + PW_FILE + ")"
+admin_note = "/admin, wachtwoord aan" if admin_password() else "uit (zet het in " + ADMIN_PW_FILE + ")"
 if ONLINE:
     BEAMER_URL = f"{PUBLIC}/beheer/{CODES['beheer']}"
     print(f"  Beamer:      {BEAMER_URL}")
     print(f"  Telefoons:   {phone_url()}  (staat in de QR-code op de beamer)")
     print(f"  Wachtwoord:  {pw_note}")
+    print(f"  Beheer:      {admin_note}")
     print(f"  Luistert op poort {port}.\n")
 else:
     ip = LAN_URL.split("//")[1].split(":")[0]
@@ -508,6 +564,7 @@ else:
     print(f"  Beamer (op deze laptop):  {BEAMER_URL}")
     print(f"  Telefoons:                {LAN_URL}")
     print(f"  Wachtwoord:               {pw_note}")
+    print(f"  Beheer:                   {admin_note}")
     if ip == "127.0.0.1":
         print("\n  LET OP: geen netwerk gevonden. Verbind de laptop met de wifi en herstart.")
     print("\n  Telefoons moeten op dezelfde wifi zitten als deze laptop.")

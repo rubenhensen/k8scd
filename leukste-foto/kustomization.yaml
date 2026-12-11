@@ -21,3 +21,4 @@ configMapGenerator:
       - app/stem.html
       - app/beamer.html
       - app/login.html
+      - app/admin.html

@@ -20,6 +20,11 @@ logs everyone out. Set it through stdin, so it stays out of the process list:
 printf %s 'the password' | kubectl -n leukste-foto exec -i deploy/leukste-foto -- sh -c 'cat > /data/wachtwoord.txt'
 ```
 
+`/admin` has its own password in `/data/admin-wachtwoord.txt` (set it the
+same way). It shows the vote count and resets the vote; the old votes are
+kept on the volume as `stemmen-<date>-<time>.csv`. Logging in there also
+unlocks the beamer, from any device.
+
 On first start the app also makes two random codes in `/data/codes.json`:
 
 - `https://stem.rubenhensen.nl/beheer/<beheer>`: the beamer page (QR code,
@@ -47,7 +52,7 @@ kubectl -n leukste-foto cp ./fotos "$pod":/data/fotos
 
 ## Start over or clean up
 
-- New vote: delete `/data/stemmen.csv` and restart the pod.
+- New vote: the reset button on `/admin`.
 - New codes: delete `/data/codes.json` and restart the pod.
 - After the evening: remove `apps/templates/leukste-foto-folder.yaml`, this
   folder, the `https-stem` listener in `gateway/gateway.yaml` and the `stem`

@@ -56,8 +56,10 @@ kubectl -n leukste-foto cp ./fotos "$pod":/data/fotos
 
 `/quiz/` shows a silhouette quiz on the beamer, for the admin only (log in on
 `/admin`, which links to it). The page is `app/quiz.html`; its pictures are
-not in git but on the volume in `/data/quiz`: `NN.png` (the person),
-`NN-s.png` (the silhouette) and `NN.jpg` (the photo), for NN = 01 to 16.
+not in git but on the volume in `/data/quiz`: `NN-s.webp` (the silhouette),
+`NN.webp` (the person in colour) and `NN-f.webp` (the photo), for NN = 01 to
+16. The page preloads them in question order, so the first questions are
+ready first.
 
 ```sh
 tar -cf - -C ./quiz-fotos . | kubectl -n leukste-foto exec -i deploy/leukste-foto -- sh -c 'mkdir -p /data/quiz && tar -xf - -C /data/quiz'

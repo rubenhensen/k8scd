@@ -112,9 +112,19 @@ const LAST = 1 + 3 * N;
 let pos = 0;
 const $ = id => document.getElementById(id);
 
-// Preload everything, so the reveal is instant.
+// Preload in question order, three files at a time, so the first questions are ready first
+// and the reveal is instant. Per question: silhouette, colour version, photo.
+const files = Q.flatMap(n => [`${n}-s.webp`, `${n}.webp`, `${n}-f.webp`]);
 const cache = [];
-Q.forEach(n => [".png", "-s.png", ".jpg"].forEach(ext => { const im = new Image(); im.src = `fotos/${n}${ext}`; cache.push(im); }));
+let loaded = 0;
+function preload() {
+  if (loaded >= files.length) return;
+  const im = new Image();
+  im.onload = im.onerror = preload;
+  im.src = `fotos/${files[loaded++]}`;
+  cache.push(im);
+}
+for (let i = 0; i < 3; i++) preload();
 
 function render(dir) {
   const onTitle = pos === 0, onEnd = pos === LAST;
@@ -131,18 +141,18 @@ function render(dir) {
   const n = Q[q];
   $("num").textContent = `Vraag ${q + 1} van ${N}`;
   const fig = $("fig");
-  if (!$("cut").src.endsWith(`fotos/${n}.png`)) {
+  if (!$("cut").src.endsWith(`fotos/${n}.webp`)) {
     // A new question: back to the silhouette at once, without the delayed transitions,
     // so the colour version of the next person never shows.
     fig.classList.add("swap");
     fig.classList.remove("show");
-    $("cut").src = `fotos/${n}.png`;
-    $("sil").src = `fotos/${n}-s.png`;
+    $("cut").src = `fotos/${n}.webp`;
+    $("sil").src = `fotos/${n}-s.webp`;
     void fig.offsetWidth;
     fig.classList.remove("swap");
   }
   // The photo changes only when it is shown: the previous one is still fading out.
-  if (step === 2 && !$("photo").src.endsWith(`fotos/${n}.jpg`)) $("photo").src = `fotos/${n}.jpg`;
+  if (step === 2 && !$("photo").src.endsWith(`fotos/${n}-f.webp`)) $("photo").src = `fotos/${n}-f.webp`;
   if (step === 0) {
     fig.classList.remove("show");
     if (dir > 0) { fig.classList.remove("in"); void fig.offsetWidth; fig.classList.add("in"); }

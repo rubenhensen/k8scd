@@ -26,7 +26,8 @@ resets the vote; the old votes are kept as stemmen-<date>-<time>.csv. Logging in
 there also unlocks the beamer and the quiz, from any device.
 
 Quiz 'Wie is dat?' on /quiz/, for the admin only: quiz.html with its pictures
-NN.png, NN-s.png and NN.jpg from <data>/quiz (or --quiz).
+NN-s.webp (silhouette), NN.webp (in colour) and NN-f.webp (photo) from
+<data>/quiz (or --quiz).
 
 Votes are appended to <data>/stemmen.csv, so a restart loses nothing; delete
 that file to start over. Photos are the *.jpg files in the photo folder (plus an
@@ -69,7 +70,8 @@ args = ap.parse_args()
 
 FOTOS = args.fotos
 QUIZ = args.quiz or os.path.join(args.data, "quiz")
-QUIZ_RE = re.compile(r"/quiz/fotos/(\d{2}(?:-s)?\.(png|jpg))")
+QUIZ_RE = re.compile(r"/quiz/fotos/(\d{2}(?:-s|-f)?\.(png|jpg|webp))")
+QUIZ_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}
 STEMMEN = args.stemmen or os.path.join(args.data, "stemmen.csv")
 ONLINE = bool(args.publieke_url)
 PUBLIC = (args.publieke_url or "").rstrip("/")
@@ -279,7 +281,7 @@ def write_uitslag():
 
 def quiz_count():
     try:
-        return sum(1 for f in os.listdir(QUIZ) if re.fullmatch(r"\d{2}\.png", f))
+        return sum(1 for f in os.listdir(QUIZ) if re.fullmatch(r"\d{2}-s\.(png|webp)", f))
     except OSError:
         return 0
 
@@ -402,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
                     data = fh.read()
             except OSError:
                 return self.send(404, {"fout": "niet gevonden"})
-            return self.send(200, data, "image/" + ("png" if m.group(2) == "png" else "jpeg"), "private, max-age=86400")
+            return self.send(200, data, QUIZ_TYPES[m.group(2)], "private, max-age=86400")
         if path == "/beamer" and ONLINE and not admin:
             return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
         if path in PAGES:

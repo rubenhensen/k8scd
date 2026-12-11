@@ -5,20 +5,20 @@ Two ways to run it, both with only the Python standard library:
 
 Local (laptop on the same wifi as the phones):
     python3 server.py   (or double-click 'Start stemsite.command')
-    Phones vote via the QR code on http://<laptop>:8000/, the beamer page is
-    http://127.0.0.1:8000/beamer and only the laptop itself can see the ranking.
+    The beamer page is http://127.0.0.1:8000/beamer; only the laptop itself can
+    see the ranking.
 
 Online (e.g. in Kubernetes behind a reverse proxy):
     python3 server.py --publieke-url https://stem.example.nl --fotos /data/fotos --data /data
-    On first start two random codes are saved in <data>/codes.json. The QR code
-    on the beamer contains the access code (https://.../k/<code>), so only people
-    in the room can vote or see the photos. The beamer itself opens with the
-    admin link https://.../beheer/<code>, which the server prints at startup.
+    The beamer opens with the admin link https://.../beheer/<code>, printed at
+    startup, or after logging in on /admin.
 
-Password (both modes): put it in <data>/wachtwoord.txt (or pass --wachtwoord).
-Phones then get a login page first; the QR code no longer carries a code, so a
-forwarded link is useless without the password. The beamer (the laptop itself,
-or the admin link online) needs no password. Case and spaces are ignored.
+Getting in (both modes): on first start two random codes are saved in
+<data>/codes.json. The QR code on the beamer carries the access code
+(.../k/<code>), so scanning it is enough. Whoever types the plain address gets a
+login page and needs the password from <data>/wachtwoord.txt (or --wachtwoord);
+case and spaces are ignored. Without a password file the plain address is open
+locally and closed online.
 
 Admin page /admin (both modes): put a second password in
 <data>/admin-wachtwoord.txt (or pass --admin-wachtwoord). It shows the status and
@@ -68,17 +68,15 @@ STEMMEN = args.stemmen or os.path.join(args.data, "stemmen.csv")
 ONLINE = bool(args.publieke_url)
 PUBLIC = (args.publieke_url or "").rstrip("/")
 
-# ---------------------------------------------------------------- codes (online)
-CODES = {}
-if ONLINE:
-    path = os.path.join(args.data, "codes.json")
-    if os.path.exists(path):
-        CODES = json.load(open(path, encoding="utf-8"))
-    else:
-        alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
-        CODES = {k: "".join(secrets.choice(alphabet) for _ in range(8)) for k in ("toegang", "beheer")}
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(CODES, fh)
+# ---------------------------------------------------------------- codes
+_codes_path = os.path.join(args.data, "codes.json")
+if os.path.exists(_codes_path):
+    CODES = json.load(open(_codes_path, encoding="utf-8"))
+else:
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    CODES = {k: "".join(secrets.choice(alphabet) for _ in range(8)) for k in ("toegang", "beheer")}
+    with open(_codes_path, "w", encoding="utf-8") as fh:
+        json.dump(CODES, fh)
 
 # ---------------------------------------------------------------- password
 PW_FILE = os.path.join(args.data, "wachtwoord.txt")
@@ -317,14 +315,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
     def is_voter(self):
-        if self.is_admin():
+        # In through the QR code (access code), the password, or as admin.
+        if self.is_admin() or secrets.compare_digest(self.cookie("pivo_t"), CODES["toegang"]):
             return True
         pw = password()
         if pw:
             return secrets.compare_digest(self.cookie("pivo_w"), pw_token(pw))
-        if not ONLINE:
-            return True
-        return secrets.compare_digest(self.cookie("pivo_t"), CODES["toegang"])
+        return not ONLINE
 
     def client(self):
         if ONLINE:  # behind the proxy: the first X-Forwarded-For entry is the visitor
@@ -365,14 +362,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "ok", "text/plain")
         if path == "/favicon.ico":
             return self.send(204, b"", "image/x-icon")
-        if ONLINE:
-            m = re.fullmatch(r"/(k|beheer)/([a-z0-9]{1,32})", path)
-            if m:
-                kind, code = m.groups()
-                key, name, target = ("toegang", "pivo_t", "/") if kind == "k" else ("beheer", "pivo_b", "/beamer")
-                if secrets.compare_digest(code, CODES[key]):
-                    return self.login(name, code, target)
-                return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
+        m = re.fullmatch(r"/(k|beheer)/([a-z0-9]{1,32})", path)
+        if m and (ONLINE or m.group(1) == "k"):
+            kind, code = m.groups()
+            key, name, target = ("toegang", "pivo_t", "/") if kind == "k" else ("beheer", "pivo_b", "/beamer")
+            if secrets.compare_digest(code, CODES[key]):
+                return self.login(name, code, target)
+            if password():  # an old or mistyped QR link: offer the password instead
+                return self.send(303, "", "text/plain", headers=(("Location", "/"),))
+            return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
         if path == "/admin":  # the page itself holds no data; it logs in and calls /api/admin/*
             return self.page("admin.html")
         admin = self.is_admin()
@@ -384,14 +382,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.page("login.html")
                 return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
             return self.page(PAGES[path])
-        if path in ("/qr.svg", "/api/info") and ONLINE and not admin:
+        if path in ("/qr.svg", "/api/info") and not admin:  # the QR link carries the access code
             return self.send(403, {"fout": "geen toegang"})
         if path == "/qr.svg":
             return self.send(200, qr.svg(phone_url()), "image/svg+xml")
         if path == "/api/info":
             with lock:
                 load_pool()
-                return self.send(200, {"url": phone_url(), "fotos": len(POOL), "beheer": admin,
+                return self.send(200, {"url": phone_url(), "site": site_url(), "fotos": len(POOL), "beheer": admin,
                                        "wachtwoord": bool(password())})
         if path == "/api/stand":
             if ONLINE and not admin:
@@ -542,11 +540,14 @@ print()
 LAN_URL = "" if ONLINE else f"http://{lan_ip()}:{port}/"
 
 
+def site_url():
+    """The plain address, to type in (then the password is needed)."""
+    return LAN_URL if not ONLINE else f"{PUBLIC}/"
+
+
 def phone_url():
-    """What the QR code points at: with a password just the site, otherwise the access link."""
-    if not ONLINE:
-        return LAN_URL
-    return f"{PUBLIC}/" if password() else f"{PUBLIC}/k/{CODES['toegang']}"
+    """What the QR code points at: the access link, which needs no password."""
+    return f"{site_url()}k/{CODES['toegang']}"
 
 
 pw_note = "aan" if password() else "uit (zet het in " + PW_FILE + ")"
@@ -554,7 +555,8 @@ admin_note = "/admin, wachtwoord aan" if admin_password() else "uit (zet het in 
 if ONLINE:
     BEAMER_URL = f"{PUBLIC}/beheer/{CODES['beheer']}"
     print(f"  Beamer:      {BEAMER_URL}")
-    print(f"  Telefoons:   {phone_url()}  (staat in de QR-code op de beamer)")
+    print(f"  Telefoons:   {phone_url()}  (QR-code, geen wachtwoord nodig)")
+    print(f"               {site_url()}  (met wachtwoord)")
     print(f"  Wachtwoord:  {pw_note}")
     print(f"  Beheer:      {admin_note}")
     print(f"  Luistert op poort {port}.\n")
@@ -562,7 +564,8 @@ else:
     ip = LAN_URL.split("//")[1].split(":")[0]
     BEAMER_URL = f"http://127.0.0.1:{port}/beamer"
     print(f"  Beamer (op deze laptop):  {BEAMER_URL}")
-    print(f"  Telefoons:                {LAN_URL}")
+    print(f"  Telefoons:                {phone_url()}  (QR-code, geen wachtwoord nodig)")
+    print(f"                            {site_url()}  (met wachtwoord)")
     print(f"  Wachtwoord:               {pw_note}")
     print(f"  Beheer:                   {admin_note}")
     if ip == "127.0.0.1":

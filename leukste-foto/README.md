@@ -1,0 +1,62 @@
+# leukste-foto
+
+Vote site for "the best photo of the weekend": phones get two photos at a
+time and tap the one they like best; a Bradley-Terry ranking picks the
+winner, which the beamer reveals. One Python file on the standard library
+(`app/server.py`), served at https://stem.rubenhensen.nl.
+
+The photos are **not in git** (this repo is public). They live on the
+`leukste-foto-data` volume, together with the votes and the access codes.
+
+## Access
+
+With a password in `/data/wachtwoord.txt`, phones get a login page first and
+the QR code points at the plain site, so a forwarded link is useless without
+the password. Case and spaces are ignored; ten wrong tries lock a visitor out
+for ten minutes. The app re-reads the file when it changes, and a new password
+logs everyone out. Set it through stdin, so it stays out of the process list:
+
+```sh
+printf %s 'the password' | kubectl -n leukste-foto exec -i deploy/leukste-foto -- sh -c 'cat > /data/wachtwoord.txt'
+```
+
+`/admin` has its own password in `/data/admin-wachtwoord.txt` (set it the
+same way). It shows the vote count and resets the vote; the old votes are
+kept on the volume as `stemmen-<date>-<time>.csv`. Logging in there also
+unlocks the beamer, from any device.
+
+On first start the app also makes two random codes in `/data/codes.json`:
+
+- `https://stem.rubenhensen.nl/beheer/<beheer>`: the beamer page (QR code,
+  live vote count, closing the vote and the reveal). Only this link sees the
+  ranking.
+- `https://stem.rubenhensen.nl/k/<toegang>`: the link in the QR code when
+  there is no password. Without it the site shows nothing but "scan the QR
+  code". With a password this link no longer gives access.
+
+Both links are in the pod log:
+
+```sh
+kubectl -n leukste-foto logs deploy/leukste-foto
+```
+
+## Loading the photos
+
+Copy a folder of `NNN.jpg` files (plus an optional `fotos.json` with labels)
+onto the volume; the app picks them up without a restart:
+
+```sh
+pod=$(kubectl -n leukste-foto get pod -l app=leukste-foto -o name | cut -d/ -f2)
+kubectl -n leukste-foto cp ./fotos "$pod":/data/fotos
+```
+
+## Start over or clean up
+
+- New vote: the reset button on `/admin`.
+- New codes: delete `/data/codes.json` and restart the pod.
+- After the evening: remove `apps/templates/leukste-foto-folder.yaml`, this
+  folder, the `https-stem` listener in `gateway/gateway.yaml` and the `stem`
+  record in `dns/domains/rubenhensen.nl.yaml`. Argo CD then deletes the
+  volume and the photos with it; the empty namespace stays until
+  `kubectl delete namespace leukste-foto`. Get `uitslag.csv` off the volume
+  first if you want to keep the result.

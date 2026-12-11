@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<title>Leukste foto · Pivo weekend</title>
+<style>
+  :root { --accent: #ffb020; --ink: #f4f1ea; --muted: #a9a49a; --bg: #0b0b0c; }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--ink);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh; padding: env(safe-area-inset-top) 10px env(safe-area-inset-bottom); touch-action: manipulation; }
+  header { padding: 14px 6px 10px; }
+  .kicker { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  h1 { font-size: 22px; font-weight: 800; margin-top: 2px; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  @media (min-aspect-ratio: 1/1) { main { flex-direction: row; } }
+  .pick { flex: 1; min-height: 0; min-width: 0; position: relative; border: 0; padding: 0; border-radius: 14px; overflow: hidden;
+    background: #1a1a1c; cursor: pointer; outline: 3px solid transparent; outline-offset: -3px;
+    transition: transform .15s ease, opacity .25s ease, outline-color .15s ease; }
+  .pick img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+  .pick:active { transform: scale(.985); }
+  .pick.chosen { outline-color: var(--accent); }
+  .pick.chosen::after { content: "✓"; position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--accent); color: #111; font-size: 24px; font-weight: 900; display: grid; place-items: center; }
+  .pick.other { opacity: .25; }
+  .pick:focus-visible { outline-color: var(--ink); }
+  footer { padding: 10px 6px 12px; font-size: 14px; color: var(--muted); text-align: center; min-height: 42px; }
+  footer b { color: var(--ink); }
+  .msg { flex: 1; display: none; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 14px; padding: 24px; }
+  .msg h2 { font-size: 28px; font-weight: 800; }
+  .msg p { color: var(--muted); font-size: 17px; line-height: 1.45; max-width: 340px; }
+  .msg button { margin-top: 6px; font: inherit; font-weight: 700; font-size: 17px; padding: 12px 22px; border-radius: 12px; border: 0; background: var(--accent); color: #111; }
+  body.closed main, body.error main, body.loading main { display: none; }
+  body.closed #closed, body.error #error, body.loading #loading { display: flex; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #333; border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="loading">
+<header>
+  <div class="kicker">Pivo weekend 2026</div>
+  <h1>Welke foto is leuker?</h1>
+</header>
+<main>
+  <button class="pick" id="pa" aria-label="Foto boven kiezen"><img id="ia" alt=""></button>
+  <button class="pick" id="pb" aria-label="Foto onder kiezen"><img id="ib" alt=""></button>
+</main>
+<section class="msg" id="loading"><div class="spinner"></div></section>
+<section class="msg" id="closed"><h2>Het stemmen is gesloten!</h2><p>Kijk op de beamer welke foto de leukste van het weekend is.</p></section>
+<section class="msg" id="error"><h2>Geen verbinding</h2><p>Zit je op dezelfde wifi als de laptop?</p><button id="retry">Opnieuw proberen</button></section>
+<footer id="foot">Tik op de foto die je het leukst vindt.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+function makeId() {
+  const a = new Uint8Array(12); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 256);
+  return "s-" + [...a].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+let voter = localStorage.getItem("pivo-stemmer");
+if (!voter) { voter = makeId(); localStorage.setItem("pivo-stemmer", voter); }
+let count = +localStorage.getItem("pivo-aantal") || 0;
+let pair = null, busy = false, pollTimer = null;
+
+function mode(m) { document.body.className = m; }
+function foot() {
+  $("foot").innerHTML = count === 0 ? "Tik op de foto die je het leukst vindt."
+    : `Je hebt <b>${count}</b> keer gestemd. Ga gerust door!`;
+}
+function preload(p) {
+  return Promise.all([p.a, p.b].map(id => new Promise(res => {
+    const im = new Image(); im.onload = im.onerror = res; im.src = `fotos/${id}.jpg`;
+    setTimeout(res, 6000);
+  })));
+}
+async function show(p) {
+  if (!p || p.gesloten || p.leeg) { mode("closed"); pollClosed(); return; }
+  await preload(p);
+  pair = p;
+  $("ia").src = `fotos/${p.a}.jpg`; $("ib").src = `fotos/${p.b}.jpg`;
+  $("pa").className = $("pb").className = "pick";
+  mode(""); foot(); busy = false;
+}
+async function api(url, opts) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctrl.signal });
+    if (r.status === 403) { location.reload(); return new Promise(() => {}); } // logged out: show the login page
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  }
+  finally { clearTimeout(t); }
+}
+async function load() {
+  busy = true;
+  try { await show(await api(`api/pair?v=${encodeURIComponent(voter)}`)); }
+  catch (e) { mode("error"); busy = false; }
+}
+function pollClosed() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    try { const p = await api(`api/pair?v=${encodeURIComponent(voter)}`); if (p.gesloten) pollClosed(); else show(p); }
+    catch (e) { pollClosed(); }
+  }, 5000);
+}
+async function vote(side) {
+  if (busy || !pair) return;
+  busy = true;
+  const w = side === "a" ? pair.a : pair.b;
+  $(side === "a" ? "pa" : "pb").classList.add("chosen");
+  $(side === "a" ? "pb" : "pa").classList.add("other");
+  const minWait = new Promise(r => setTimeout(r, 280));
+  try {
+    const res = await api("api/vote", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ v: voter, a: pair.a, b: pair.b, w }) });
+    if (res.ok) { count++; localStorage.setItem("pivo-aantal", count); }
+    await minWait;
+    await show(res.gesloten ? res : res.next);
+  } catch (e) { mode("error"); busy = false; }
+}
+$("pa").addEventListener("click", () => vote("a"));
+$("pb").addEventListener("click", () => vote("b"));
+$("retry").addEventListener("click", () => { mode("loading"); load(); });
+foot(); load();
+</script>
+</body>
+</html>

@@ -71,7 +71,11 @@
       <div class="stat"><b id="so">–</b><span>stemming</span></div>
       <div class="stat"><b id="sf">0</b><span>foto's in de strijd</span></div>
     </div>
-    <a class="btn ghost" href="beamer">Open de beamer</a>
+    <div class="row">
+      <a class="btn ghost" href="beamer">Open de beamer</a>
+      <a class="btn ghost" href="quiz/" id="quiz">Open de quiz "Wie is dat?"</a>
+    </div>
+    <div class="note" id="quiznote"></div>
 
     <div class="card">
       <h2>Stemming resetten</h2>
@@ -113,6 +117,8 @@ async function status() {
     $("so").textContent = s.open ? "open" : "dicht";
     $("so").className = s.open ? "open" : "dicht";
     $("sf").textContent = s.fotos;
+    $("quiz").hidden = !s.quiz;
+    $("quiznote").textContent = s.quiz ? `De quiz heeft ${s.quiz} vragen. Druk F voor volledig scherm.` : "De quiz heeft nog geen foto's op de server.";
   } catch (e) {}
   timer = setTimeout(status, 3000);
 }

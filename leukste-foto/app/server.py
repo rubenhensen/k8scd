@@ -23,7 +23,10 @@ locally and closed online.
 Admin page /admin (both modes): put a second password in
 <data>/admin-wachtwoord.txt (or pass --admin-wachtwoord). It shows the status and
 resets the vote; the old votes are kept as stemmen-<date>-<time>.csv. Logging in
-there also unlocks the beamer, from any device.
+there also unlocks the beamer and the quiz, from any device.
+
+Quiz 'Wie is dat?' on /quiz/, for the admin only: quiz.html with its pictures
+NN.png, NN-s.png and NN.jpg from <data>/quiz (or --quiz).
 
 Votes are appended to <data>/stemmen.csv, so a restart loses nothing; delete
 that file to start over. Photos are the *.jpg files in the photo folder (plus an
@@ -60,10 +63,13 @@ ap.add_argument("--stemmen", help="pad naar stemmen.csv (standaard in --data)")
 ap.add_argument("--publieke-url", help="online modus: het publieke adres, bijv. https://stem.example.nl")
 ap.add_argument("--wachtwoord", help="wachtwoord voor de stempagina (of zet het in <data>/wachtwoord.txt)")
 ap.add_argument("--admin-wachtwoord", help="wachtwoord voor /admin (of zet het in <data>/admin-wachtwoord.txt)")
+ap.add_argument("--quiz", help="map met de foto's van de quiz 'Wie is dat?' (standaard <data>/quiz)")
 ap.add_argument("--geen-browser", action="store_true", help="open de beamer-pagina niet automatisch")
 args = ap.parse_args()
 
 FOTOS = args.fotos
+QUIZ = args.quiz or os.path.join(args.data, "quiz")
+QUIZ_RE = re.compile(r"/quiz/fotos/(\d{2}(?:-s)?\.(png|jpg))")
 STEMMEN = args.stemmen or os.path.join(args.data, "stemmen.csv")
 ONLINE = bool(args.publieke_url)
 PUBLIC = (args.publieke_url or "").rstrip("/")
@@ -271,6 +277,13 @@ def write_uitslag():
                         r["gewonnen"], r["duels"], r["score"]])
 
 
+def quiz_count():
+    try:
+        return sum(1 for f in os.listdir(QUIZ) if re.fullmatch(r"\d{2}\.png", f))
+    except OSError:
+        return 0
+
+
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -374,6 +387,22 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/admin":  # the page itself holds no data; it logs in and calls /api/admin/*
             return self.page("admin.html")
         admin = self.is_admin()
+        if path in ("/quiz", "/quiz/"):  # the quiz "Wie is dat?" is for the beamer only
+            if not admin:
+                return self.send(303, "", "text/plain", headers=(("Location", "/admin"),))
+            if path == "/quiz":  # the page loads its pictures from fotos/, relative to /quiz/
+                return self.send(301, "", "text/plain", headers=(("Location", "/quiz/"),))
+            return self.page("quiz.html")
+        m = QUIZ_RE.fullmatch(path)
+        if m:
+            if not admin:
+                return self.send(403, {"fout": "geen toegang"})
+            try:
+                with open(os.path.join(QUIZ, m.group(1)), "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                return self.send(404, {"fout": "niet gevonden"})
+            return self.send(200, data, "image/" + ("png" if m.group(2) == "png" else "jpeg"), "private, max-age=86400")
         if path == "/beamer" and ONLINE and not admin:
             return self.send(403, NO_ACCESS, "text/html; charset=utf-8")
         if path in PAGES:
@@ -407,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
                 load_pool()
                 return self.send(200, {"stemmen": len(votes), "stemmers": len({v[0] for v in votes}),
                                        "open": state["open"], "fotos": len(POOL),
-                                       "wachtwoord": bool(password())})
+                                       "wachtwoord": bool(password()), "quiz": quiz_count()})
         if not self.is_voter():
             return self.send(403, {"fout": "geen toegang"})
         m = re.fullmatch(r"/fotos/([\w-]+)\.jpg", path)

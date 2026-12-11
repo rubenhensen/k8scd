@@ -52,6 +52,17 @@ pod=$(kubectl -n leukste-foto get pod -l app=leukste-foto -o name | cut -d/ -f2)
 kubectl -n leukste-foto cp ./fotos "$pod":/data/fotos
 ```
 
+## Quiz "Wie is dat?"
+
+`/quiz/` shows a silhouette quiz on the beamer, for the admin only (log in on
+`/admin`, which links to it). The page is `app/quiz.html`; its pictures are
+not in git but on the volume in `/data/quiz`: `NN.png` (the person),
+`NN-s.png` (the silhouette) and `NN.jpg` (the photo), for NN = 01 to 16.
+
+```sh
+tar -cf - -C ./quiz-fotos . | kubectl -n leukste-foto exec -i deploy/leukste-foto -- sh -c 'mkdir -p /data/quiz && tar -xf - -C /data/quiz'
+```
+
 ## Start over or clean up
 
 - New vote: the reset button on `/admin`.

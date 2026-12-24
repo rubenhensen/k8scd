@@ -23,7 +23,7 @@ spec:
         io.kompose.service: freshrss
     spec:
       initContainers:
-        - image: alpine/git:v2.54.1
+        - image: alpine/git:v2.56.1
           name: git
           command:
           - git
@@ -41,7 +41,7 @@ spec:
         # in httproute.yaml. Runs as root like the image's entrypoint, which
         # hands the rewritten file back to www-data when the main container
         # starts.
-        - image: freshrss/freshrss:1.30.4
+        - image: freshrss/freshrss:1.31.0
           name: base-url
           command:
           - php
@@ -96,7 +96,7 @@ spec:
               value: Europe/Amsterdam
           # 1.30.3 ships PHP 8.4.27, which fixes CVE-2026-109618 and
           # CVE-2026-109619.
-          image: freshrss/freshrss:1.30.4
+          image: freshrss/freshrss:1.31.0
           name: freshrss
           ports:
             - containerPort: 80

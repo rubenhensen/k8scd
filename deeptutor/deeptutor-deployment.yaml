@@ -28,7 +28,7 @@ spec:
     spec:
       containers:
         - name: deeptutor
-          image: ghcr.io/hkuds/deeptutor:1.7.6
+          image: ghcr.io/hkuds/deeptutor:1.7.7
           env:
             - name: TZ
               value: Europe/Amsterdam

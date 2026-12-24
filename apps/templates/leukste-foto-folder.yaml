@@ -19,3 +19,6 @@ spec:
     - CreateNamespace=true
     automated:
       selfHeal: true
+      # Each change to the app makes a new ConfigMap with a hash in its name;
+      # prune removes the old one.
+      prune: true

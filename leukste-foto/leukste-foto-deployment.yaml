@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: leukste-foto
-          image: python:3.15.2-alpine3.24
+          image: python:3.15.3-alpine3.24
           command: ["python3", "-B", "/app/server.py"]
           args:
             - --port=8000

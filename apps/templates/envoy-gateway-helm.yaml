@@ -11,7 +11,7 @@ spec:
     # No scheme, so Argo CD pulls the chart from the OCI registry.
     repoURL: docker.io/envoyproxy
     chart: gateway-helm
-    # v1.9 supports Kubernetes 1.33 to 1.36
+    # v1.10 supports Kubernetes 1.34 to 1.37
     targetRevision: 1.10.1
     helm:
       values: |

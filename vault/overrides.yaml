@@ -24,7 +24,7 @@ server:
    # uses OnDelete, so after a sync tools/vault-roll.sh <tag> restarts and
    # unseals the pods one at a time.
    image:
-      tag: "2.2.1"
+      tag: "2.2.3"
    dataStorage:
       storageClass: longhorn
    standalone:

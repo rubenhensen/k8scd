@@ -18,7 +18,7 @@ spec:
       # No scheme, so Argo CD pulls the chart from the OCI registry. Charts
       # after 0.12.0 are only published there.
       repoURL: ghcr.io/immich-app/immich-charts
-      targetRevision: 0.13.4
+      targetRevision: 0.14.0
       helm:
         values: |
           controllers:

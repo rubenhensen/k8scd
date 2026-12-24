@@ -22,7 +22,7 @@ spec:
       repoURL: https://charts.longhorn.io/
       # One minor at a time; each upgrade moves every volume to the new
       # engine image before the next.
-      targetRevision: 1.13.0
+      targetRevision: 1.13.1
       helm:
         values: |
           persistence:

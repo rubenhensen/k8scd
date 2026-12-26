@@ -20,6 +20,9 @@ spec:
         immich-config.yaml: |
           server:
             externalDomain: https://foto.scoutingmbg.nl
+            # The database still holds the old message with a password in it,
+            # which v4 would show again.
+            loginPageMessage: ""
           storageTemplate:
             enabled: true
             template: "{{`{{y}}/{{#if album}}{{album}}{{else}}Other/{{MM}}{{/if}}/{{filename}}`}}"

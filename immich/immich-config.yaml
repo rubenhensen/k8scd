@@ -1,6 +1,7 @@
-# immich's settings, rendered with the OAuth client secret from Vault. With
-# a config file the settings are read-only in the admin UI. `{{`...`}}` keeps
-# immich's own template syntax away from ESO's.
+# immich's settings, rendered with the OAuth client secret from Vault. The
+# settings in here are read-only in the admin UI; the others come from the
+# database (since v4). `{{`...`}}` keeps immich's own template syntax away
+# from ESO's.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

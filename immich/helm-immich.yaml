@@ -18,7 +18,7 @@ spec:
       # No scheme, so Argo CD pulls the chart from the OCI registry. Charts
       # after 0.12.0 are only published there.
       repoURL: ghcr.io/immich-app/immich-charts
-      targetRevision: 0.13.4
+      targetRevision: 0.14.0
       helm:
         values: |
           controllers:
@@ -26,10 +26,9 @@ spec:
               containers:
                 main:
                   image:
-                    tag: v3.4.3
+                    tag: v4.0.1
                   env:
                     REDIS_HOSTNAME: '{{ printf "%s-valkey" .Release.Name }}'
-                    IMMICH_MACHINE_LEARNING_URL: '{{ printf "http://%s-machine-learning:3003" .Release.Name }}'
                     # External PostgreSQL (CloudNativePG)
                     DB_HOSTNAME: "immich-postgres-17-rw"
                     DB_USERNAME: "immich"
@@ -71,7 +70,7 @@ spec:
                         memory: 256Mi
                     image:
                       repository: docker.io/valkey/valkey
-                      tag: 9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+                      tag: 9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
                       pullPolicy: IfNotPresent
             persistence:
               data:
@@ -103,6 +102,9 @@ spec:
                     env:
                       NODE_OPTIONS: --use-openssl-ca
                       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+                      # On by default since v4. A passkey skips Scouts Online,
+                      # so someone who left the group would keep access.
+                      IMMICH_CONFIG_PASSKEY_ENABLED: "false"
             persistence:
               patched-ca-bundle:
                 enabled: true
